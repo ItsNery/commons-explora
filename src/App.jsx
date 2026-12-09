@@ -626,6 +626,7 @@ function Detalle({
   const [compartirAbierto, setCompartirAbierto] = useState(false);
   const [estadoCompartir, setEstadoCompartir] = useState("");
   const [categoriasExpandidas, setCategoriasExpandidas] = useState(false);
+  const [detallesAbiertos, setDetallesAbiertos] = useState(false);
   useEffect(() => {
     if (!compartirAbierto) return;
     function cerrarFuera(evento) {
@@ -820,7 +821,15 @@ function Detalle({
             </nav>
           )}
         </div>
-        <div className="detail-info">
+        <div className="detail-summary">
+          <div className="detail-summary-text">
+            <h2 id="detalle-titulo">{nombreFoto(foto.titulo)}</h2>
+            <p>{autor || (detalle ? "Autoría no disponible" : "Cargando información…")}{licencia && <> · {enlaceLicencia ? <a href={enlaceLicencia} target="_blank" rel="noreferrer">{licencia}</a> : licencia}</>}</p>
+          </div>
+          <button type="button" className="detail-more" aria-expanded={detallesAbiertos} aria-controls="informacion-imagen" onClick={() => setDetallesAbiertos(!detallesAbiertos)}>
+            {detallesAbiertos ? "Ocultar detalles" : "Más detalles"}
+          </button>
+        </div>
           <div className="detail-toolbar">
             <button
               className="detail-save"
@@ -955,7 +964,8 @@ function Detalle({
               </div>
             )}
           </div>
-          <h2 id="detalle-titulo">{nombreFoto(foto.titulo)}</h2>
+        <div id="informacion-imagen" className="detail-info" hidden={!detallesAbiertos}>
+          <h2>Información de la imagen</h2>
           {!detalle && !errorDetalle && (
             <p role="status">Cargando información de la imagen…</p>
           )}
