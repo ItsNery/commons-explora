@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Commons Explora — Descubre Wikimedia Commons</title>
+    <meta name="description" content="Explora imágenes de Wikimedia Commons por tema, categoría o usuario. Descubre sus detalles y ubicaciones en el mapa." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Commons Explora" />
+    <meta property="og:title" content="Commons Explora — Descubre Wikimedia Commons" />
+    <meta property="og:description" content="Explora imágenes de Wikimedia Commons por tema, categoría o usuario. Descubre sus detalles y ubicaciones en el mapa." />
+    <meta property="og:image" content="https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4a/Commons-logo.svg/500px-Commons-logo.svg.png" />
+    <meta property="og:image:alt" content="Logotipo de Wikimedia Commons" />
+    <meta property="og:locale" content="es_MX" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Commons Explora — Descubre Wikimedia Commons" />
+    <meta name="twitter:description" content="Explora imágenes de Wikimedia Commons por tema, categoría o usuario. Descubre sus detalles y ubicaciones en el mapa." />
+    <meta name="twitter:image" content="https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4a/Commons-logo.svg/500px-Commons-logo.svg.png" />
+    <meta name="twitter:image:alt" content="Logotipo de Wikimedia Commons" />
+    <link rel="icon" type="image/svg+xml" href="https://commons.wikimedia.org/static/images/icons/commonswiki.svg" />
+    <script>try { var tema = localStorage.getItem('commons-visual-tema'); document.documentElement.dataset.theme = tema === 'oscuro' || (tema !== 'claro' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'; } catch { document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; }</script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
