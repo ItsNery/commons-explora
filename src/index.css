@@ -2950,3 +2950,38 @@ h1 {
 .detail-toolbar { z-index: 5; }
 .detail .share-panel { background: #f8fafb; color: #1d292e; }
 .detail .share-panel h3, .detail .share-panel label { color: #1d292e; }
+
+.detail-image img.is-zoomed { cursor: grab; touch-action: none; }
+.detail-image img.is-dragging { cursor: grabbing; touch-action: none; }
+.detail-zoom {
+  position: absolute;
+  z-index: 2;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  border: 1px solid #55707b;
+  border-radius: var(--radius);
+  background: #1d292e;
+  color: #fff;
+}
+.detail-zoom button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  font-size: 1.2rem;
+}
+.detail-zoom button:hover:not(:disabled) { background: #3b5661; }
+.detail-zoom button:disabled { opacity: .45; cursor: default; }
+.detail-zoom .detail-zoom-reset { width: 52px; font-size: .75rem; font-variant-numeric: tabular-nums; }
+@media (max-width: 700px) {
+  .detail-zoom { right: 12px; bottom: 12px; }
+  .detail-zoom button { width: 44px; height: 44px; }
+}

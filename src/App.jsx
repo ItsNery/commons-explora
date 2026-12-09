@@ -621,6 +621,10 @@ function Detalle({
   const compartirRef = useRef(null);
   const botonCompartir = useRef(null);
   const toque = useRef(null);
+  const arrastre = useRef(null);
+  const [zoom, setZoom] = useState(1);
+  const [desplazamiento, setDesplazamiento] = useState({ x: 0, y: 0 });
+  const [arrastrando, setArrastrando] = useState(false);
   const [detalle, setDetalle] = useState(null);
   const [errorDetalle, setErrorDetalle] = useState(false);
   const [compartirAbierto, setCompartirAbierto] = useState(false);
@@ -652,12 +656,28 @@ function Detalle({
     dialog.current?.showModal();
   }, []);
   useEffect(() => {
+    const raiz = document.documentElement;
+    const cuerpo = document.body;
+    const overflowRaiz = raiz.style.overflow;
+    const overflowCuerpo = cuerpo.style.overflow;
+    raiz.style.overflow = "hidden";
+    cuerpo.style.overflow = "hidden";
+    return () => {
+      raiz.style.overflow = overflowRaiz;
+      cuerpo.style.overflow = overflowCuerpo;
+    };
+  }, []);
+  useEffect(() => {
     const controller = new AbortController();
     setDetalle(null);
     setErrorDetalle(false);
     setCompartirAbierto(false);
     setEstadoCompartir("");
     setCategoriasExpandidas(false);
+    setZoom(1);
+    setDesplazamiento({ x: 0, y: 0 });
+    arrastre.current = null;
+    setArrastrando(false);
     cargarDetalle(foto.id, controller.signal)
       .then((datos) => {
         if (!controller.signal.aborted) setDetalle(datos);
@@ -687,6 +707,7 @@ function Detalle({
     }
   }
   function iniciarDeslizamiento(evento) {
+    if (zoom > 1) return;
     if (evento.touches.length === 1)
       toque.current = {
         x: evento.touches[0].clientX,
@@ -694,6 +715,7 @@ function Detalle({
       };
   }
   function terminarDeslizamiento(evento) {
+    if (zoom > 1) return;
     if (!toque.current || !evento.changedTouches.length) return;
     const dx = evento.changedTouches[0].clientX - toque.current.x;
     const dy = evento.changedTouches[0].clientY - toque.current.y;
@@ -714,6 +736,32 @@ function Detalle({
   const enlaceLicencia = enlaceSeguro(meta.LicenseUrl?.value);
   const urlCompartir = enlaceSeguro(foto.url);
   const tituloCompartir = nombreFoto(foto.titulo);
+  function cambiarZoom(valor) {
+    const siguienteZoom = Math.max(1, Math.min(3, valor));
+    setZoom(siguienteZoom);
+    if (siguienteZoom === 1 || siguienteZoom < zoom) setDesplazamiento({ x: 0, y: 0 });
+  }
+  function iniciarArrastre(evento) {
+    if (zoom <= 1 || (evento.pointerType === "mouse" && evento.button !== 0)) return;
+    evento.preventDefault();
+    evento.currentTarget.setPointerCapture(evento.pointerId);
+    arrastre.current = { x: evento.clientX, y: evento.clientY, origen: desplazamiento };
+    setArrastrando(true);
+  }
+  function moverImagen(evento) {
+    if (!arrastre.current) return;
+    const limiteX = evento.currentTarget.clientWidth * (zoom - 1) / 2;
+    const limiteY = evento.currentTarget.clientHeight * (zoom - 1) / 2;
+    const limitar = (valor, limite) => Math.max(-limite, Math.min(limite, valor));
+    setDesplazamiento({
+      x: limitar(arrastre.current.origen.x + evento.clientX - arrastre.current.x, limiteX),
+      y: limitar(arrastre.current.origen.y + evento.clientY - arrastre.current.y, limiteY),
+    });
+  }
+  function terminarArrastre() {
+    arrastre.current = null;
+    setArrastrando(false);
+  }
   async function copiarEnlace() {
     try {
       if (!navigator.clipboard?.writeText)
@@ -769,7 +817,19 @@ function Detalle({
             key={foto.id}
             src={detalle?.miniatura || foto.miniatura}
             alt={nombreFoto(foto.titulo)}
+            draggable="false"
+            className={zoom > 1 ? (arrastrando ? "is-dragging" : "is-zoomed") : ""}
+            style={{ transform: `translate(${desplazamiento.x}px, ${desplazamiento.y}px) scale(${zoom})` }}
+            onPointerDown={iniciarArrastre}
+            onPointerMove={moverImagen}
+            onPointerUp={terminarArrastre}
+            onPointerCancel={terminarArrastre}
           />
+          <div className="detail-zoom" role="group" aria-label="Zoom de la imagen">
+            <button type="button" aria-label="Alejar imagen" title="Alejar imagen" disabled={zoom === 1} onClick={() => cambiarZoom(zoom - 0.5)}>−</button>
+            <button type="button" className="detail-zoom-reset" aria-label={`Restablecer zoom, ${Math.round(zoom * 100)} por ciento`} title="Restablecer zoom" disabled={zoom === 1} onClick={() => cambiarZoom(1)}>{Math.round(zoom * 100)}%</button>
+            <button type="button" aria-label="Acercar imagen" title="Acercar imagen" disabled={zoom === 3} onClick={() => cambiarZoom(zoom + 0.5)}>+</button>
+          </div>
           {total > 1 && (
             <nav
               className="detail-navigation"
