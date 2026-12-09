@@ -177,7 +177,7 @@ function CampoBusqueda({ tipo, entrada, onEntrada, sugerencias, onElegir, inputR
   </div>;
 }
 
-function Detalle({ foto, onClose, onMap, guardada, onGuardar, errorGuardado, anterior, siguiente, posicion, total }) {
+function Detalle({ foto, onClose, onMap, onCategoria, guardada, onGuardar, errorGuardado, anterior, siguiente, posicion, total }) {
   const dialog = useRef(null);
   const compartirRef = useRef(null);
   const botonCompartir = useRef(null);
@@ -186,6 +186,7 @@ function Detalle({ foto, onClose, onMap, guardada, onGuardar, errorGuardado, ant
   const [errorDetalle, setErrorDetalle] = useState(false);
   const [compartirAbierto, setCompartirAbierto] = useState(false);
   const [estadoCompartir, setEstadoCompartir] = useState('');
+  const [categoriasExpandidas, setCategoriasExpandidas] = useState(false);
   useEffect(() => {
     if (!compartirAbierto) return;
     function cerrarFuera(evento) { if (!compartirRef.current?.contains(evento.target)) setCompartirAbierto(false); }
@@ -197,7 +198,7 @@ function Detalle({ foto, onClose, onMap, guardada, onGuardar, errorGuardado, ant
   useEffect(() => { dialog.current?.showModal(); }, []);
   useEffect(() => {
     const controller = new AbortController();
-    setDetalle(null); setErrorDetalle(false); setCompartirAbierto(false); setEstadoCompartir('');
+    setDetalle(null); setErrorDetalle(false); setCompartirAbierto(false); setEstadoCompartir(''); setCategoriasExpandidas(false);
     cargarDetalle(foto.id, controller.signal).then(datos => {
       if (!controller.signal.aborted) setDetalle(datos);
     }).catch(() => { if (!controller.signal.aborted) setErrorDetalle(true); });
@@ -264,6 +265,7 @@ function Detalle({ foto, onClose, onMap, guardada, onGuardar, errorGuardado, ant
           <dl className="detail-metadata"><div><dt>Autoría</dt><dd>{autor || 'No disponible'}</dd></div><div><dt>Fecha</dt><dd>{fecha || 'No disponible'}</dd></div><div><dt>Licencia</dt><dd>{licencia ? (enlaceLicencia ? <a href={enlaceLicencia} target="_blank" rel="noreferrer">{licencia}</a> : licencia) : 'Consulta el archivo en Commons'}</dd></div></dl></>}
         {tieneCoordenadas(foto) && <p className="coordinates"><Icon name="pin" size={17} /> {foto.lat.toFixed(5)}, {foto.lon.toFixed(5)}</p>}
         <div className="detail-actions"><a className="primary-action" href={foto.url} target="_blank" rel="noreferrer">Ver en Commons <Icon name="external" size={16} /></a>{tieneCoordenadas(foto) && <button className="secondary-action" type="button" onClick={() => { onMap(foto); dialog.current.close(); }}>Ver en el mapa</button>}</div>
+        {detalle?.categorias?.length > 0 && <section className="detail-categories" aria-label="Categorías de la imagen"><h3>Explorar categorías</h3><div className="detail-category-list">{detalle.categorias.slice(0, categoriasExpandidas ? undefined : 6).map(categoria => <button type="button" key={categoria.title} onClick={() => { dialog.current.close(); onCategoria(categoria.title); }}>{categoria.title.replace(/^Category:/i, '').replace(/_/g, ' ')}</button>)}</div>{detalle.categorias.length > 6 && <button type="button" className="detail-category-more" onClick={() => setCategoriasExpandidas(!categoriasExpandidas)}>{categoriasExpandidas ? 'Mostrar menos' : `Ver ${detalle.categorias.length - 6} categorías más`}</button>}{categoriasExpandidas && detalle.masCategorias && <p>Hay más categorías en <a href={foto.url} target="_blank" rel="noreferrer">la ficha de Commons</a>.</p>}</section>}
         {errorGuardado && <p className="storage-error" role="alert">No se pudo guardar en este navegador. Revisa el almacenamiento local.</p>}
       </div>
     </div>
@@ -558,7 +560,7 @@ export default function App() {
       {!verGuardados && continuacion && <div className="more-results">{vista === 'galeria' && <CargaAutomatica habilitada={estado === 'listo'} onCargar={() => cargarGrupo(fuente, continuacion)} />}<button className="secondary-action" type="button" disabled={estado === 'cargando'} onClick={() => cargarGrupo(fuente, continuacion)}>{estado === 'cargando' ? 'Cargando…' : estado === 'error' ? 'Reintentar carga' : 'Cargar más imágenes'}</button><p>La galería y el mapa muestran solo los resultados cargados.</p></div>}
       {verGuardados ? <p className="footnote">Los guardados se conservan en este navegador y pueden perderse si se borran sus datos. Las imágenes siguen alojadas en Commons.</p> : estado === 'listo' && <p className="footnote">{fuente?.tipo === 'usuario' ? `Se muestran los archivos cuya versión más reciente fue subida por ${fuente.valor}. ` : fuente?.tipo === 'categoria' ? 'Se muestran archivos que pertenecen directamente a la categoría, sin incluir subcategorías. ' : fuente?.tipo === 'imagenes' ? 'Resultados de la búsqueda de Commons; solo se muestran archivos de imagen. ' : 'Se muestran las versiones de archivos de imagen actualizadas más recientemente. '}Las licencias y la autoría se consultan en cada archivo de Commons.</p>}
     </main>
-    {seleccion && <Detalle foto={seleccion} onClose={() => setSeleccion(null)} onMap={mostrarEnMapa} guardada={guardados.fotos.some(f => f.id === seleccion.id)} onGuardar={alternarFoto} errorGuardado={errorGuardado} posicion={indiceDetalle + 1} total={secuencia.length} anterior={indiceDetalle > 0 ? () => setSeleccion(secuencia[indiceDetalle - 1]) : undefined} siguiente={indiceDetalle >= 0 && indiceDetalle < secuencia.length - 1 ? () => setSeleccion(secuencia[indiceDetalle + 1]) : undefined} />}
+    {seleccion && <Detalle foto={seleccion} onClose={() => setSeleccion(null)} onMap={mostrarEnMapa} onCategoria={nombre => { setFormato('todos'); setSoloUbicacion(false); setOrden('original'); abrirCategoria(nombre, []); }} guardada={guardados.fotos.some(f => f.id === seleccion.id)} onGuardar={alternarFoto} errorGuardado={errorGuardado} posicion={indiceDetalle + 1} total={secuencia.length} anterior={indiceDetalle > 0 ? () => setSeleccion(secuencia[indiceDetalle - 1]) : undefined} siguiente={indiceDetalle >= 0 && indiceDetalle < secuencia.length - 1 ? () => setSeleccion(secuencia[indiceDetalle + 1]) : undefined} />}
   </div>;
 }
 

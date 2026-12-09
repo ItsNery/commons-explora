@@ -23,7 +23,7 @@ function esperaReintento(response, intento) {
 
 async function consultar(params, signal, alEsperar) {
   for (let intento = 0; ; intento++) {
-    const response = await fetch(`${ENDPOINT}?${params}`, { signal });
+    const response = await fetch(`${ENDPOINT}?${params}`, { signal, headers: { 'Api-User-Agent': 'CommonsExplora/0.1 (https://github.com/ItsNery/commons-explora)' } });
     if (response.status === 429 || response.status === 503) {
       if (intento >= MAX_REINTENTOS) throw new Error('Commons sigue limitando las solicitudes. Conservamos las imágenes cargadas; espera unos minutos antes de volver a buscar');
       const demora = esperaReintento(response, intento);
@@ -44,7 +44,7 @@ export async function cargarPagina(fuente, continuation, ancho, signal, alEspera
     ...(fuente.tipo === 'categoria'
       ? { generator: 'categorymembers', gcmtitle: `Category:${fuente.valor.replace(/^Category:/i, '').trim()}`, gcmtype: 'file', gcmlimit: '50' }
       : fuente.tipo === 'imagenes'
-        ? { generator: 'search', gsrsearch: fuente.valor, gsrnamespace: '6', gsrlimit: '50', gsrsort: 'relevance' }
+        ? { generator: 'search', gsrsearch: `filetype:bitmap|drawing -fileres:0 ${fuente.valor}`, gsrnamespace: '6', gsrlimit: '50', uselang: 'es' }
         : { generator: 'allimages', ...(fuente.tipo === 'usuario' ? { gaiuser: fuente.valor } : {}), gaisort: 'timestamp', gaidir: 'older', gailimit: '50' }),
     prop: 'coordinates|imageinfo',
     iiprop: 'url|size|mime|timestamp', iiurlwidth: String(ancho), colimit: 'max',
@@ -79,11 +79,11 @@ export async function cargarImagenDelDia(fecha, ancho, signal) {
 }
 
 export async function cargarDetalle(id, signal) {
-  const params = new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', origin: '*', pageids: String(id), prop: 'imageinfo', iiprop: 'url|extmetadata', iiextmetadatalanguage: 'es', iiextmetadatafilter: 'ImageDescription|Artist|DateTimeOriginal|DateTime|LicenseShortName|UsageTerms|LicenseUrl', iiurlwidth: '960' });
+  const params = new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', origin: '*', pageids: String(id), prop: 'imageinfo|categories', clshow: '!hidden', cllimit: '50', iiprop: 'url|extmetadata', iiextmetadatalanguage: 'es', iiextmetadatafilter: 'ImageDescription|Artist|DateTimeOriginal|DateTime|LicenseShortName|UsageTerms|LicenseUrl', iiurlwidth: '960' });
   const data = await consultar(params, signal, () => {});
   const info = data.query?.pages?.[0]?.imageinfo?.[0];
   if (!info) throw new Error('No hay información disponible para este archivo');
-  return { miniatura: info.thumburl, metadatos: info.extmetadata || {} };
+  return { miniatura: info.thumburl, metadatos: info.extmetadata || {}, categorias: data.query?.pages?.[0]?.categories || [], masCategorias: Boolean(data.continue?.clcontinue) };
 }
 
 export async function cargarCreditos(ids, signal) {
