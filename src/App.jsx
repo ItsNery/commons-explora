@@ -18,6 +18,7 @@ import { MarkerClusterGroup } from "leaflet.markercluster";
 import {
   cargarPagina,
   cargarDetalle,
+  cargarFuentesMedio,
   cargarSubcategorias,
   cargarCategoriasSuperiores,
   sugerirBusqueda,
@@ -134,7 +135,7 @@ function TarjetaFoto({ foto, guardada, onDetalle, onGuardar }) {
           onClick={() => onDetalle(foto)}
           aria-label={`Ver detalles de ${nombreFoto(foto.titulo)}${tieneCoordenadas(foto) ? ", tiene ubicación" : ""}${fallo ? ", vista previa no disponible" : ""}`}
         >
-          {!fallo ? (
+          {!fallo && foto.miniatura ? (
             <img
               src={foto.miniatura}
               alt=""
@@ -143,16 +144,17 @@ function TarjetaFoto({ foto, guardada, onDetalle, onGuardar }) {
             />
           ) : (
             <span className="photo-unavailable">
-              Vista previa no disponible<span>Ver detalles</span>
+              {({ video: "Video", audio: "Audio", documento: "PDF", otro: "Archivo" })[foto.tipoMedio] || "Vista previa no disponible"}<span>{nombreFoto(foto.titulo)}</span>
             </span>
           )}
-          {!fallo && (
+          {foto.tipoMedio && foto.tipoMedio !== "imagen" && <span className="media-badge">{({ video: "▶ Video", audio: "♫ Audio", documento: "PDF", otro: "Archivo" })[foto.tipoMedio]}</span>}
+          {!fallo && foto.miniatura && (
             <span className="photo-overlay">
               <span className="photo-overlay-title">
                 {nombreFoto(foto.titulo)}
               </span>
               <span className="photo-overlay-action">
-                Ver imagen
+                Ver archivo
                 {tieneCoordenadas(foto) && <Icon name="pin" size={15} />}
               </span>
             </span>
@@ -206,7 +208,7 @@ function leerGuardados() {
               Number.isFinite(f.id) &&
               typeof f.titulo === "string" &&
               typeof f.url === "string" &&
-              typeof f.miniatura === "string",
+              (f.miniatura == null || typeof f.miniatura === "string"),
           )
         : [],
       categorias: Array.isArray(datos.categorias)
@@ -316,7 +318,7 @@ function PuntoFoto({ foto, destacado, cercanas, onActivar, onDetalle }) {
           type="button"
           onClick={() => onDetalle(foto)}
         >
-          <img src={foto.miniatura} alt="" />
+          {foto.miniatura && <img src={foto.miniatura} alt="" />}
           <span>{nombreFoto(foto.titulo)}</span>
           <small>Ver detalles</small>
         </button>
@@ -371,12 +373,13 @@ function CargaAutomatica({ habilitada, onCargar }) {
     const medio = window.matchMedia(
       "(min-width: 900px) and (hover: hover) and (pointer: fine)",
     );
-    if (!("IntersectionObserver" in window) || navigator.connection?.saveData)
+    if (!("IntersectionObserver" in window))
       return;
     const observador = new IntersectionObserver(
       (entradas) => {
         if (
           medio.matches &&
+          !conexionReducida() &&
           entradas.some((entrada) => entrada.isIntersecting) &&
           estado.current.habilitada
         )
@@ -388,6 +391,11 @@ function CargaAutomatica({ habilitada, onCargar }) {
     return () => observador.disconnect();
   }, []);
   return <div ref={centinela} aria-hidden="true" style={{ height: 1 }} />;
+}
+
+function conexionReducida() {
+  const conexion = navigator.connection;
+  return Boolean(conexion?.saveData || conexion?.type === "cellular" || ["slow-2g", "2g", "3g"].includes(conexion?.effectiveType));
 }
 
 function Icon({ name, size = 20 }) {
@@ -537,7 +545,7 @@ function CampoBusqueda({
   }
   const etiqueta =
     tipo === "imagenes"
-      ? "Palabras para buscar imágenes"
+      ? "Palabras para buscar archivos"
       : tipo === "categoria"
         ? "Nombre de categoría"
         : "Nombre de usuario";
@@ -621,6 +629,9 @@ function Detalle({
   const compartirRef = useRef(null);
   const botonCompartir = useRef(null);
   const toque = useRef(null);
+  const medioController = useRef(null);
+  const imagenRef = useRef(null);
+  const pellizco = useRef(null);
   const arrastre = useRef(null);
   const [zoom, setZoom] = useState(1);
   const [desplazamiento, setDesplazamiento] = useState({ x: 0, y: 0 });
@@ -631,6 +642,8 @@ function Detalle({
   const [estadoCompartir, setEstadoCompartir] = useState("");
   const [categoriasExpandidas, setCategoriasExpandidas] = useState(false);
   const [detallesAbiertos, setDetallesAbiertos] = useState(false);
+  const [fuentesMedio, setFuentesMedio] = useState(null);
+  const [errorMedio, setErrorMedio] = useState(false);
   useEffect(() => {
     if (!compartirAbierto) return;
     function cerrarFuera(evento) {
@@ -656,6 +669,21 @@ function Detalle({
     dialog.current?.showModal();
   }, []);
   useEffect(() => {
+    const imagen = imagenRef.current;
+    if (!imagen) return;
+    function rueda(evento) {
+      if (evento.ctrlKey || evento.metaKey) return;
+      evento.preventDefault();
+      setZoom((actual) => {
+        const siguiente = Math.max(1, Math.min(3, actual * Math.exp(-evento.deltaY * 0.002)));
+        if (siguiente === 1) setDesplazamiento({ x: 0, y: 0 });
+        return siguiente;
+      });
+    }
+    imagen.addEventListener("wheel", rueda, { passive: false });
+    return () => imagen.removeEventListener("wheel", rueda);
+  }, [foto.id]);
+  useEffect(() => {
     const raiz = document.documentElement;
     const cuerpo = document.body;
     const overflowRaiz = raiz.style.overflow;
@@ -669,11 +697,14 @@ function Detalle({
   }, []);
   useEffect(() => {
     const controller = new AbortController();
+    medioController.current?.abort();
     setDetalle(null);
     setErrorDetalle(false);
     setCompartirAbierto(false);
     setEstadoCompartir("");
     setCategoriasExpandidas(false);
+    setFuentesMedio(null);
+    setErrorMedio(false);
     setZoom(1);
     setDesplazamiento({ x: 0, y: 0 });
     arrastre.current = null;
@@ -685,7 +716,7 @@ function Detalle({
       .catch(() => {
         if (!controller.signal.aborted) setErrorDetalle(true);
       });
-    return () => controller.abort();
+    return () => { controller.abort(); medioController.current?.abort(); };
   }, [foto.id]);
   function navegarTeclado(evento) {
     if (
@@ -697,6 +728,11 @@ function Detalle({
       /^(INPUT|TEXTAREA|SELECT)$/.test(evento.target.tagName)
     )
       return;
+    if (["+", "=", "-", "0"].includes(evento.key)) {
+      evento.preventDefault();
+      cambiarZoom(evento.key === "0" ? 1 : zoom + (evento.key === "-" ? -0.5 : 0.5));
+      return;
+    }
     if (evento.key === "ArrowLeft" && anterior) {
       evento.preventDefault();
       anterior();
@@ -707,7 +743,16 @@ function Detalle({
     }
   }
   function iniciarDeslizamiento(evento) {
-    if (zoom > 1) return;
+    if (evento.touches.length === 2) {
+      const [a, b] = evento.touches;
+      pellizco.current = { distancia: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), zoom };
+      toque.current = null;
+      return;
+    }
+    if (zoom > 1 && evento.touches.length === 1) {
+      toque.current = { x: evento.touches[0].clientX, y: evento.touches[0].clientY, origen: desplazamiento, mover: true };
+      return;
+    }
     if (evento.touches.length === 1)
       toque.current = {
         x: evento.touches[0].clientX,
@@ -715,7 +760,8 @@ function Detalle({
       };
   }
   function terminarDeslizamiento(evento) {
-    if (zoom > 1) return;
+    if (pellizco.current) { if (evento.touches.length < 2) pellizco.current = null; toque.current = null; return; }
+    if (zoom > 1) { toque.current = null; return; }
     if (!toque.current || !evento.changedTouches.length) return;
     const dx = evento.changedTouches[0].clientX - toque.current.x;
     const dy = evento.changedTouches[0].clientY - toque.current.y;
@@ -736,13 +782,41 @@ function Detalle({
   const enlaceLicencia = enlaceSeguro(meta.LicenseUrl?.value);
   const urlCompartir = enlaceSeguro(foto.url);
   const tituloCompartir = nombreFoto(foto.titulo);
+  const tipoArchivo = foto.tipoMedio || "imagen";
+  async function prepararReproduccion() {
+    const controller = new AbortController();
+    medioController.current?.abort();
+    medioController.current = controller;
+    setFuentesMedio([]);
+    setErrorMedio(false);
+    try {
+      const fuentes = await cargarFuentesMedio(foto.id, controller.signal);
+      const compatibles = fuentes.filter((f) => document.createElement(tipoArchivo === "audio" ? "audio" : "video").canPlayType(f.type));
+      if (tipoArchivo === "video") {
+        const alturaDeseada = conexionReducida() ? 360 : 720;
+        compatibles.sort((a, b) => {
+          const distancia = (fuente) => {
+            const altura = Number(fuente.height);
+            return altura > 0 ? Math.abs(alturaDeseada - altura) : Infinity;
+          };
+          return distancia(a) - distancia(b);
+        });
+      }
+      if (!compatibles.length) throw new Error("Sin versión compatible");
+      setFuentesMedio(compatibles);
+    } catch {
+      if (controller.signal.aborted) return;
+      setErrorMedio(true);
+      setFuentesMedio(null);
+    }
+  }
   function cambiarZoom(valor) {
     const siguienteZoom = Math.max(1, Math.min(3, valor));
     setZoom(siguienteZoom);
-    if (siguienteZoom === 1 || siguienteZoom < zoom) setDesplazamiento({ x: 0, y: 0 });
+    if (siguienteZoom === 1) setDesplazamiento({ x: 0, y: 0 });
   }
   function iniciarArrastre(evento) {
-    if (zoom <= 1 || (evento.pointerType === "mouse" && evento.button !== 0)) return;
+    if (zoom <= 1 || evento.pointerType !== "mouse" || evento.button !== 0) return;
     evento.preventDefault();
     evento.currentTarget.setPointerCapture(evento.pointerId);
     arrastre.current = { x: evento.clientX, y: evento.clientY, origen: desplazamiento };
@@ -790,12 +864,14 @@ function Detalle({
       ref={dialog}
       className="detail"
       aria-labelledby="detalle-titulo"
+      aria-describedby={tipoArchivo === "imagen" ? "ayuda-zoom" : undefined}
       onKeyDown={navegarTeclado}
       onClose={onClose}
       onClick={(e) => {
         if (e.target === e.currentTarget) e.currentTarget.close();
       }}
     >
+      <p id="ayuda-zoom" className="sr-only">Usa la rueda sobre la imagen o las teclas más y menos para cambiar el zoom; pulsa cero para restablecerlo. En pantallas táctiles, pellizca la imagen.</p>
       <button
         className="close-detail"
         type="button"
@@ -808,12 +884,29 @@ function Detalle({
         <div
           className="detail-image"
           onTouchStart={iniciarDeslizamiento}
+          onTouchMove={(evento) => {
+            if (pellizco.current && evento.touches.length === 2) {
+              const [a, b] = evento.touches;
+              const distancia = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+              cambiarZoom(pellizco.current.zoom * distancia / pellizco.current.distancia);
+            } else if (toque.current?.mover && evento.touches.length === 1) {
+              const imagen = imagenRef.current;
+              if (!imagen) return;
+              const limitar = (valor, limite) => Math.max(-limite, Math.min(limite, valor));
+              setDesplazamiento({
+                x: limitar(toque.current.origen.x + evento.touches[0].clientX - toque.current.x, imagen.clientWidth * (zoom - 1) / 2),
+                y: limitar(toque.current.origen.y + evento.touches[0].clientY - toque.current.y, imagen.clientHeight * (zoom - 1) / 2),
+              });
+            }
+          }}
           onTouchEnd={terminarDeslizamiento}
           onTouchCancel={() => {
             toque.current = null;
+            pellizco.current = null;
           }}
         >
-          <img
+          {tipoArchivo === "imagen" ? <img
+            ref={imagenRef}
             key={foto.id}
             src={detalle?.miniatura || foto.miniatura}
             alt={nombreFoto(foto.titulo)}
@@ -824,12 +917,15 @@ function Detalle({
             onPointerMove={moverImagen}
             onPointerUp={terminarArrastre}
             onPointerCancel={terminarArrastre}
-          />
-          <div className="detail-zoom" role="group" aria-label="Zoom de la imagen">
-            <button type="button" aria-label="Alejar imagen" title="Alejar imagen" disabled={zoom === 1} onClick={() => cambiarZoom(zoom - 0.5)}>−</button>
-            <button type="button" className="detail-zoom-reset" aria-label={`Restablecer zoom, ${Math.round(zoom * 100)} por ciento`} title="Restablecer zoom" disabled={zoom === 1} onClick={() => cambiarZoom(1)}>{Math.round(zoom * 100)}%</button>
-            <button type="button" aria-label="Acercar imagen" title="Acercar imagen" disabled={zoom === 3} onClick={() => cambiarZoom(zoom + 0.5)}>+</button>
-          </div>
+          /> : <div className="media-viewer" key={foto.id}>
+            {foto.miniatura && tipoArchivo !== "audio" && !(tipoArchivo === "video" && fuentesMedio?.length > 0) && <img className="media-cover" src={foto.miniatura} alt="" />}
+            {(tipoArchivo === "video" || tipoArchivo === "audio") && (fuentesMedio?.length ? (
+              tipoArchivo === "video" ? <video controls preload="none" playsInline poster={foto.miniatura || undefined}>{fuentesMedio.map((f) => <source key={f.src} src={f.src} type={f.type} />)}</video> : <audio controls preload="none">{fuentesMedio.map((f) => <source key={f.src} src={f.src} type={f.type} />)}</audio>
+            ) : <button className="primary-action" type="button" disabled={Array.isArray(fuentesMedio)} onClick={prepararReproduccion}>{Array.isArray(fuentesMedio) ? "Preparando…" : tipoArchivo === "video" ? "Abrir video" : "Abrir audio"}</button>)}
+            {tipoArchivo === "documento" && detalle?.archivoUrl && <a className="primary-action" href={detalle.archivoUrl} target="_blank" rel="noreferrer">Abrir PDF</a>}
+            {(errorMedio || tipoArchivo === "otro") && <p>No hay vista previa disponible. Consulta el archivo en Commons.</p>}
+            <a href={foto.url} target="_blank" rel="noreferrer">Ver en Commons</a>
+          </div>}
           {total > 1 && (
             <nav
               className="detail-navigation"
@@ -1186,7 +1282,8 @@ export default function App() {
   const [reencuadreMapa, setReencuadreMapa] = useState(0);
   const [puntoActivo, setPuntoActivo] = useState(null);
   const [formato, setFormato] = useState("todos");
-  const [orden, setOrden] = useState("original");
+  const [tipoMedio, setTipoMedio] = useState("imagen");
+  const [orden, setOrden] = useState("aleatorio");
   const [semilla, setSemilla] = useState(() =>
     Math.floor(Math.random() * 0x100000000),
   );
@@ -1285,7 +1382,7 @@ export default function App() {
   }, [vista, punto]);
   useEffect(() => () => controller.current?.abort(), []);
   useEffect(() => {
-    iniciar({ tipo: "categoria", valor: CATEGORIA_INICIAL });
+    iniciar({ tipo: "categoria", valor: CATEGORIA_INICIAL, desde: String.fromCharCode(65 + Math.floor(Math.random() * 26)) });
     return () => controller.current?.abort();
   }, []);
   useEffect(() => {
@@ -1397,6 +1494,7 @@ export default function App() {
         punto,
         puntoActivo,
         formato,
+        tipoMedio,
         orden,
         semilla,
         tamano,
@@ -1457,6 +1555,7 @@ export default function App() {
     setPunto(anterior.punto);
     setPuntoActivo(anterior.puntoActivo);
     setFormato(anterior.formato);
+    setTipoMedio(anterior.tipoMedio || "imagen");
     setOrden(anterior.orden);
     setSemilla(anterior.semilla);
     setTamano(anterior.tamano);
@@ -1493,9 +1592,11 @@ export default function App() {
     setVista("galeria");
     setPortada(true);
     setFormato("todos");
+    setTipoMedio("imagen");
     setSoloUbicacion(false);
-    setOrden("original");
-    iniciar({ tipo: "categoria", valor: CATEGORIA_INICIAL });
+    setOrden("aleatorio");
+    setSemilla(Math.floor(Math.random() * 0x100000000));
+    iniciar({ tipo: "categoria", valor: CATEGORIA_INICIAL, desde: String.fromCharCode(65 + Math.floor(Math.random() * 26)) });
   }
 
   async function buscar(event) {
@@ -1519,7 +1620,7 @@ export default function App() {
     setFormato("todos");
     setSoloUbicacion(false);
     setOrden("original");
-    iniciar({ tipo, valor: nombre });
+    iniciar({ tipo, valor: nombre, ...(tipo === "imagenes" ? { contenido: tipoMedio } : {}) });
   }
 
   function abrirColeccion() {
@@ -1563,7 +1664,7 @@ export default function App() {
     setError("");
     setEspera(null);
     try {
-      const ancho = window.matchMedia("(max-width: 700px)").matches ? 240 : 400;
+      const ancho = window.matchMedia("(max-width: 700px)").matches || conexionReducida() ? 240 : 400;
       const resultado = await cargarPagina(
         fuenteActual,
         cursor,
@@ -1636,8 +1737,7 @@ export default function App() {
   const imagenes = useMemo(() => {
     const resultado = (verGuardados ? guardados.fotos : archivos).filter(
       (f) =>
-        f.esImagen &&
-        f.miniatura &&
+        (tipoMedio === "todos" || (f.tipoMedio || (f.esImagen ? "imagen" : "otro")) === tipoMedio) &&
         f.url &&
         (!soloUbicacion || tieneCoordenadas(f)) &&
         (formato === "todos" ||
@@ -1661,6 +1761,7 @@ export default function App() {
     guardados.fotos,
     verGuardados,
     formato,
+    tipoMedio,
     orden,
     soloUbicacion,
     semilla,
@@ -1730,7 +1831,7 @@ export default function App() {
               setEntrada("");
             }}
           >
-            <option value="imagenes">Imágenes</option>
+            <option value="imagenes">Archivos</option>
             <option value="categoria">Categoría</option>
             <option value="usuario">Usuario</option>
           </select>
@@ -1938,7 +2039,7 @@ export default function App() {
                   : fuente?.tipo === "recientes"
                     ? "Archivos de imagen ordenados por su actualización más reciente."
                     : fuente?.tipo === "imagenes"
-                      ? `Imágenes para «${fuente.valor}» en Commons`
+                      ? `Archivos para «${fuente.valor}» en Commons`
                       : fuente
                         ? `${fuente.tipo === "usuario" ? "Imágenes de" : "Categoría:"} ${fuente.valor.replace(/^Category:/i, "")}`
                         : "Descubre imágenes de Wikimedia Commons."}
@@ -2144,6 +2245,20 @@ export default function App() {
           className="filters"
           aria-label="Filtros de resultados cargados"
         >
+          <label>Tipo
+            <select value={tipoMedio} onChange={(e) => {
+              const valor = e.target.value;
+              setTipoMedio(valor);
+              setFormato("todos");
+              if (!verGuardados && fuente?.tipo === "imagenes") iniciar({ ...fuente, contenido: valor });
+            }}>
+              <option value="todos">Todos</option>
+              <option value="imagen">Imágenes</option>
+              <option value="video">Videos</option>
+              <option value="audio">Audio</option>
+              <option value="documento">PDF</option>
+            </select>
+          </label>
           <label>
             Formato{" "}
             <select
@@ -2151,10 +2266,10 @@ export default function App() {
               onChange={(e) => setFormato(e.target.value)}
             >
               <option value="todos">Todos</option>
-              <option value="image/jpeg">JPEG</option>
-              <option value="image/png">PNG</option>
-              <option value="image/svg+xml">SVG</option>
-              <option value="otros">Otros</option>
+              {(tipoMedio === "imagen" || tipoMedio === "todos") && <><option value="image/jpeg">JPEG</option><option value="image/png">PNG</option><option value="image/svg+xml">SVG</option></>}
+              {(tipoMedio === "video" || tipoMedio === "todos") && <><option value="video/webm">WebM</option><option value="video/ogg">OGV</option></>}
+              {(tipoMedio === "audio" || tipoMedio === "todos") && <><option value="audio/ogg">Ogg audio</option><option value="audio/mpeg">MP3</option></>}
+              {(tipoMedio === "documento" || tipoMedio === "todos") && <option value="application/pdf">PDF</option>}
             </select>
           </label>
           <label>
@@ -2215,11 +2330,11 @@ export default function App() {
             />{" "}
             Con ubicación
           </label>
-          <span>Filtros aplicados a los resultados cargados</span>
+          <span>{fuente?.tipo === "imagenes" && !verGuardados ? "Tipo consultado en Commons; demás filtros aplicados a resultados cargados" : "Filtros aplicados a los resultados cargados"}</span>
         </section>
         <div className="collection-meta" role="status" aria-live="polite">
           {verGuardados &&
-            `${imagenes.length} imágenes guardadas visibles · ${geolocalizadas.length} con ubicación`}
+            `${imagenes.length} archivos guardados visibles · ${geolocalizadas.length} con ubicación`}
           {!verGuardados &&
             estado === "inicial" &&
             "Busca una categoría o un usuario para comenzar."}
@@ -2227,13 +2342,13 @@ export default function App() {
             estado === "cargando" &&
             (espera !== null
               ? `Commons pidió una pausa. Reintentaremos en ${espera} segundos · ${imagenes.length} imágenes cargadas`
-              : `Cargando imágenes… ${imagenes.length} disponibles`)}
+              : `Cargando archivos… ${imagenes.length} disponibles`)}
           {!verGuardados &&
             estado === "error" &&
             `La carga quedó incompleta: ${error}`}
           {!verGuardados &&
             estado === "listo" &&
-            `${imagenes.length} imágenes cargadas · ${geolocalizadas.length} con ubicación${continuacion ? " · hay más disponibles" : ""}`}
+            `${imagenes.length} archivos cargados · ${geolocalizadas.length} con ubicación${continuacion ? " · hay más disponibles" : ""}`}
         </div>
         {vista === "galeria" && (
           <section aria-label="Galería de imágenes">
@@ -2334,7 +2449,7 @@ export default function App() {
                 ? "Cargando…"
                 : estado === "error"
                   ? "Reintentar carga"
-                  : "Cargar más imágenes"}
+                  : "Cargar más archivos"}
             </button>
             <p>La galería y el mapa muestran solo los resultados cargados.</p>
           </div>
@@ -2352,8 +2467,8 @@ export default function App() {
                 : fuente?.tipo === "categoria"
                   ? "Se muestran archivos que pertenecen directamente a la categoría, sin incluir subcategorías. "
                   : fuente?.tipo === "imagenes"
-                    ? "Resultados de la búsqueda de Commons; solo se muestran archivos de imagen. "
-                    : "Se muestran las versiones de archivos de imagen actualizadas más recientemente. "}
+                    ? "Resultados de la búsqueda de Commons. "
+                    : "Se muestran las versiones de archivos actualizadas más recientemente. "}
               Las licencias y la autoría se consultan en cada archivo de
               Commons.
             </p>

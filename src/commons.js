@@ -74,11 +74,12 @@ export async function cargarPagina(
           gcmtitle: `Category:${fuente.valor.replace(/^Category:/i, "").trim()}`,
           gcmtype: "file",
           gcmlimit: "50",
+          ...(fuente.desde ? { gcmstartsortkeyprefix: fuente.desde } : {}),
         }
       : fuente.tipo === "imagenes"
         ? {
             generator: "search",
-            gsrsearch: `filetype:bitmap|drawing -fileres:0 ${fuente.valor}`,
+            gsrsearch: `${({ imagen: "filetype:bitmap|drawing -fileres:0", video: "filetype:video", audio: "filetype:audio", documento: "filemime:pdf", todos: "" })[fuente.contenido || "imagen"]} ${fuente.valor}`,
             gsrnamespace: "6",
             gsrlimit: "50",
             uselang: "es",
@@ -91,7 +92,7 @@ export async function cargarPagina(
             gailimit: "50",
           }),
     prop: "coordinates|imageinfo",
-    iiprop: "url|size|mime|timestamp",
+    iiprop: "url|size|mime|mediatype|timestamp",
     iiurlwidth: String(ancho),
     colimit: "max",
   };
@@ -114,6 +115,7 @@ export async function cargarPagina(
       ...(info && {
         esImagen: info.mime?.startsWith("image/"),
         mime: info.mime,
+        tipoMedio: info.mediatype === "VIDEO" ? "video" : info.mediatype === "AUDIO" ? "audio" : info.mime === "application/pdf" ? "documento" : info.mime?.startsWith("image/") ? "imagen" : "otro",
         fecha: info.timestamp,
         url: info.descriptionurl,
         miniatura: info.thumburl,
@@ -206,10 +208,18 @@ export async function cargarDetalle(id, signal) {
   if (!info) throw new Error("No hay información disponible para este archivo");
   return {
     miniatura: info.thumburl,
+    archivoUrl: info.url,
     metadatos: info.extmetadata || {},
     categorias: data.query?.pages?.[0]?.categories || [],
     masCategorias: Boolean(data.continue?.clcontinue),
   };
+}
+
+export async function cargarFuentesMedio(id, signal) {
+  const params = new URLSearchParams({ action: "query", format: "json", formatversion: "2", origin: "*", pageids: String(id), prop: "videoinfo", viprop: "url|derivatives" });
+  const data = await consultar(params, signal, () => {});
+  const info = data.query?.pages?.[0]?.videoinfo?.[0];
+  return (info?.derivatives || []).filter((fuente) => fuente.src && fuente.type);
 }
 
 export async function cargarCreditos(ids, signal) {

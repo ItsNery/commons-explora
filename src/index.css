@@ -2985,3 +2985,23 @@ h1 {
   .detail-zoom { right: 12px; bottom: 12px; }
   .detail-zoom button { width: 44px; height: 44px; }
 }
+
+/* Controles sobrios, inspirados en los formularios de Wikimedia. */
+.filters { gap: 12px 20px; border-bottom-color: #a2a9b1; }
+.filters label { color: #202122; font-size: .875rem; font-weight: 600; }
+.filters select { min-height: 36px; border-color: #a2a9b1; background-color: #fff; color: #202122; }
+.filters select:hover { border-color: #72777d; }
+.filters select:focus-visible { outline: 2px solid #36c; outline-offset: 1px; }
+.filters input { accent-color: #36c; }
+[data-theme='dark'] .filters { border-color: #54595d; }
+[data-theme='dark'] .filters label { color: #eaecf0; }
+[data-theme='dark'] .filters select { border-color: #72777d; background-color: #202c31; color: #eaecf0; }
+.detail-image img { touch-action: none; }
+.media-badge { position:absolute; left:10px; top:10px; padding:5px 8px; background:#202c31; color:#fff; border-radius:var(--radius); font-size:.75rem; font-weight:600; }
+.detail .media-viewer { position:absolute; inset:64px 64px 16px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; color:#fff; }
+.detail .media-viewer .media-cover { position:static; width:auto; height:auto; max-width:100%; max-height:65%; object-fit:contain; }
+.detail .media-viewer video { width:100%; max-width:1000px; max-height:80%; }
+.detail .media-viewer audio { width:min(480px, 100%); }
+.detail .media-viewer a:not(.primary-action) { color:#b2def2; }
+.detail .media-viewer .primary-action { position:relative; z-index:1; }
+@media(max-width:700px) { .detail .media-viewer { inset:64px 12px 12px; } }
